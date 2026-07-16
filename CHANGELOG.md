@@ -1,0 +1,29 @@
+# Changelog
+
+All notable user-visible changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Publish-ready README, contribution, conduct, security, and support guidance.
+- GitHub issue and pull-request templates.
+- Cross-platform continuous integration for shell tests, ShellCheck, and
+  Markdown linting.
+- A single local test entry point.
+
+### Changed
+
+- Simplified repository ignore rules for a shell-first project.
+- Expanded the detailed UA and handoff operating guide.
+
+## Initial implementation
+
+### Added
+
+- Portable `handoff` skill with explicit save and load operations.
+- Deterministic helper for project state, UA freshness, collision-safe files,
+  and repository-local Git exclusion.
+- Cross-agent installer for Codex, Claude Code, Copilot CLI, and Gemini CLI.
+- Isolated installer, Git, worktree, legacy-UA, and concurrency fixtures.

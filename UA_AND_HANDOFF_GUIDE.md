@@ -1,4 +1,24 @@
-# Understand Anything + Session Handoff Guide
+# Understand Anything and Session Handoff Guide
+
+[Back to README](README.md)
+
+This is the detailed operating guide for the workflow. For a short installation
+and usage path, start with the README.
+
+## Contents
+
+- [Ownership model](#ownership-model)
+- [Install the workflow](#install-the-workflow)
+- [Understand Anything responsibilities](#understand-anything-responsibilities)
+- [Session handoff responsibilities](#session-handoff-responsibilities)
+- [Non-duplication rules](#non-duplication-rules)
+- [Recommended session lifecycle](#recommended-session-lifecycle)
+- [Maintenance and removal](#maintenance-and-removal)
+- [Troubleshooting](#troubleshooting)
+- [Important edge cases](#important-edge-cases)
+- [Source references](#source-references)
+
+## Ownership model
 
 This workflow combines two supplemental context layers without duplicating information:
 
@@ -10,11 +30,25 @@ This workflow combines two supplemental context layers without duplicating infor
 | Technical explanations and change-impact analysis | Verification status and where work stopped |
 | Persistent `.ua/` knowledge graph | Short timestamped snapshot in `.handoffs/` |
 
-UA answers “How does this project work?” A handoff answers “What was this session trying to do, where did it stop, and what should happen next?”
+UA answers “How does this project work?” A handoff answers “What was this
+session trying to do, where did it stop, and what should happen next?”
 
-## 1. Install the workflow
+> [!IMPORTANT]
+> Stable requirements and decisions belong in specifications, ADRs, issues,
+> and project documentation. UA and handoffs point to those artifacts; neither
+> replaces them.
+
+## Install the workflow
 
 The bundled setup script supports macOS and Linux with Bash 3.2 or newer. It detects Codex, Claude Code, Copilot CLI, and Gemini; installs UA using the platform's documented method; and installs the supplemental `handoff` skill globally.
+
+### Prerequisites
+
+- macOS or Linux.
+- Bash 3.2 or newer.
+- Git.
+- At least one supported agent CLI on `PATH`.
+- `curl` when UA installation is enabled.
 
 Preview without making changes:
 
@@ -38,7 +72,9 @@ Useful options:
 --help      Show usage
 ```
 
-The script writes only to global agent configuration under the user's home directory. It does not launch an agent, analyze a repository, or run any UA skill.
+The script's persistent writes stay under the user's home directory. Temporary
+installer files are removed on exit. It does not launch an agent, analyze a
+repository, or run any UA skill.
 
 Global handoff locations:
 
@@ -50,7 +86,14 @@ Global handoff locations:
 
 Open a new agent session after installation. See the [UA repository](https://github.com/Egonex-AI/Understand-Anything) for upstream prerequisites, supported platforms, and current installation details.
 
-## 2. Understand Anything responsibilities
+### Installation failure behavior
+
+Handoff installation happens before UA installation. If a network request or
+provider plugin command fails, the script continues with independent providers
+and preserves successful handoff installations. The final exit status remains
+non-zero so automation can detect the partial failure.
+
+## Understand Anything responsibilities
 
 UA analyzes a project into a knowledge graph. New projects use `.ua/`; projects that already contain `.understand-anything/` keep using that legacy directory.
 
@@ -87,7 +130,7 @@ UA supports auto-update configuration, but Git hooks may interact with existing 
 
 Committing `.ua/` is a team decision. Review graphs for proprietary or sensitive information first, exclude scratch artifacts, and consider Git LFS for large JSON files.
 
-## 3. Session handoff responsibilities
+## Session handoff responsibilities
 
 The handoff skill is based on the compact-session principle of [Matt Pocock's handoff skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/handoff/SKILL.md), adapted to remain supplemental to UA.
 
@@ -148,7 +191,7 @@ In a fresh session, invoke `handoff load`. It selects the newest timestamped han
 
 Loading compares the recorded worktree, branch, commit, references, and UA status with the current repository. Current repository state and durable artifacts always override stale handoff text. Loading a handoff does not automatically invoke its suggested skills.
 
-## 4. Non-duplication rules
+## Non-duplication rules
 
 A handoff must not contain:
 
@@ -169,7 +212,7 @@ See commit abc1234 and the current working-tree diff for implementation details.
 
 Stable business requirements and decisions belong in specifications, ADRs, issues, and project documentation—not in session handoffs. Handoffs point the next agent to those sources.
 
-## 5. Recommended session lifecycle
+## Recommended session lifecycle
 
 ### First session in a project
 
@@ -186,7 +229,69 @@ Stable business requirements and decisions belong in specifications, ADRs, issue
 4. Continue the work.
 5. Save a new immutable handoff before switching again.
 
-## 6. Important edge cases
+## Maintenance and removal
+
+### Update the handoff skill
+
+1. Pull the latest version of this repository.
+2. Preview the update with `./setup-agent-workflow.sh --dry-run --skip-ua`.
+3. Run `./setup-agent-workflow.sh --yes --skip-ua --force`.
+4. Review the timestamped backup before deleting it.
+
+An identical installed skill is left unchanged. A different skill is treated as
+a conflict and is never replaced without `--force`.
+
+UA is maintained by its upstream project. Follow the
+[UA update instructions](https://github.com/Egonex-AI/Understand-Anything#multi-platform-installation)
+instead of assuming this repository controls its release lifecycle.
+
+### Remove the handoff skill
+
+After reviewing the target, delete the `handoff` directory from the relevant
+global location:
+
+| Agent | Directory |
+|---|---|
+| Codex and Gemini | `~/.agents/skills/handoff` |
+| Claude Code | `~/.claude/skills/handoff` |
+| Copilot CLI | `~/.copilot/skills/handoff` |
+
+Removing the global skill does not remove project-local `.handoffs/` snapshots
+or UA data. Delete those separately only when they are no longer needed.
+
+## Troubleshooting
+
+### No supported agent is detected
+
+Confirm the agent executable is on `PATH`, then open a new terminal and rerun
+`./setup-agent-workflow.sh --dry-run`. The installer intentionally stops when
+none of `codex`, `claude`, `copilot`, or `gemini` can be found.
+
+### An existing handoff skill conflicts
+
+Run without `--force` first and inspect the reported destination. If the
+existing skill should be replaced, rerun with `--force`; the installer moves
+the original to a collision-safe timestamped backup.
+
+### UA installation fails
+
+The handoff skill remains usable. Review the provider-specific failure, consult
+the [UA installation documentation](https://github.com/Egonex-AI/Understand-Anything#multi-platform-installation),
+and rerun later. Use `--skip-ua` when only the handoff skill is wanted.
+
+### `handoff load` finds no snapshot
+
+Loading ignores empty reservations left by an interrupted save. Confirm that
+the active project contains a non-empty `.handoffs/handoff_*.md` file or pass
+an explicit handoff path.
+
+### UA freshness is unknown
+
+The graph may not record a commit, the repository may have no commit, or the
+directory may not be a Git repository. Treat current repository state as the
+authority and invoke `understand` only when the user wants analysis.
+
+## Important edge cases
 
 - **No graph:** `understand-dashboard` cannot start until `knowledge-graph.json` exists.
 - **Legacy graph:** If `.understand-anything/` exists, it remains authoritative even if a newer-named `.ua/` directory is also present.
@@ -202,7 +307,7 @@ Stable business requirements and decisions belong in specifications, ADRs, issue
 - **History growth:** `.handoffs/` is local and ignored by default. Remove old snapshots manually when they are no longer useful.
 - **Sensitive context:** Review every handoff before sharing it outside the machine.
 
-## 7. Source references
+## Source references
 
 - [Understand Anything](https://github.com/Egonex-AI/Understand-Anything)
 - [Understand Anything skills](https://github.com/Egonex-AI/Understand-Anything/tree/main/understand-anything-plugin/skills)
