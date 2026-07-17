@@ -419,12 +419,12 @@ install_ua_symlink() {
   info "  Linked: $destination -> $source"
 }
 
-install_ua_local_standard() {
+install_ua_local_skills() {
   local label=$1
-  local plugin_root skills_root target skill source destination failed
+  local target=$2
+  local plugin_root skills_root skill source destination failed
   plugin_root=$UA_LOCAL_DIR/understand-anything-plugin
   skills_root=$plugin_root/skills
-  target=$HOME/.agents/skills
   failed=0
 
   if [ "$DRY_RUN" -eq 1 ]; then
@@ -534,22 +534,6 @@ install_ua_copilot() {
   return 1
 }
 
-install_ua_local_copilot() {
-  local plugin_root
-  plugin_root=$UA_LOCAL_DIR/understand-anything-plugin
-
-  if [ "$DRY_RUN" -eq 1 ]; then
-    print_command copilot plugin install "$plugin_root"
-    return 0
-  fi
-  if copilot plugin install "$plugin_root"; then
-    record_success "installed local UA for Copilot CLI"
-    return 0
-  fi
-  record_failure "local UA plugin installation failed for Copilot CLI"
-  return 1
-}
-
 info "Installing handoff skill..."
 
 if [ "$CODEX_FOUND" -eq 1 ] || [ "$GEMINI_FOUND" -eq 1 ]; then
@@ -586,13 +570,13 @@ if [ "$SKIP_UA" -eq 0 ]; then
     STANDARD_LABEL="Codex"
     [ "$GEMINI_FOUND" -eq 1 ] && STANDARD_LABEL="Codex and Gemini"
     if [ -n "$UA_LOCAL_DIR" ]; then
-      install_ua_local_standard "$STANDARD_LABEL" || true
+      install_ua_local_skills "$STANDARD_LABEL" "$HOME/.agents/skills" || true
     else
       install_ua_standard codex "$STANDARD_LABEL" || true
     fi
   elif [ "$GEMINI_FOUND" -eq 1 ]; then
     if [ -n "$UA_LOCAL_DIR" ]; then
-      install_ua_local_standard "Gemini" || true
+      install_ua_local_skills "Gemini" "$HOME/.agents/skills" || true
     else
       install_ua_standard gemini "Gemini" || true
     fi
@@ -607,7 +591,7 @@ if [ "$SKIP_UA" -eq 0 ]; then
   fi
   if [ "$COPILOT_FOUND" -eq 1 ]; then
     if [ -n "$UA_LOCAL_DIR" ]; then
-      install_ua_local_copilot || true
+      install_ua_local_skills "Copilot CLI" "$HOME/.copilot/skills" || true
     else
       install_ua_copilot || true
     fi

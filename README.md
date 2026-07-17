@@ -61,8 +61,9 @@ and pass the extracted repository directory to the setup script:
 ```
 
 The path must be the directory that contains `understand-anything-plugin`.
-Keep that directory in place after installation because Codex and Gemini load
-the UA skills through symlinks to it. This mode does not clone or download UA.
+Keep that directory in place after installation because Codex, Gemini, and
+Copilot CLI load the UA skills through symlinks to it. This avoids Copilot's
+plugin marketplace and does not clone or download UA.
 
 The setup script:
 

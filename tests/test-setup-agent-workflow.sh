@@ -211,10 +211,14 @@ PATH=$TEST_PATH HOME=$LOCAL_HOME /bin/bash "$SETUP_SCRIPT" --yes \
   --ua-local "$LOCAL_UA" > "$FIXTURE/local-install.out"
 [ -L "$LOCAL_HOME/.agents/skills/understand" ] || fail 'local understand skill should be a symlink'
 [ -L "$LOCAL_HOME/.agents/skills/understand-chat" ] || fail 'local understand-chat skill should be a symlink'
+[ -L "$LOCAL_HOME/.copilot/skills/understand" ] || fail 'local Copilot understand skill should be a symlink'
+[ -L "$LOCAL_HOME/.copilot/skills/understand-chat" ] || fail 'local Copilot understand-chat skill should be a symlink'
 [ -L "$LOCAL_HOME/.understand-anything-plugin" ] || fail 'local UA plugin root should be a symlink'
 assert_contains "$FIXTURE/local-install.out" "UA local source: $LOCAL_UA"
 assert_contains "$TEST_LOG" "claude plugin marketplace add $LOCAL_UA"
-assert_contains "$TEST_LOG" "copilot plugin install $LOCAL_UA/understand-anything-plugin"
+if grep -Fq "copilot plugin install $LOCAL_UA/understand-anything-plugin" "$TEST_LOG"; then
+  fail 'local UA installation should not use the Copilot plugin marketplace'
+fi
 PATH=$TEST_PATH HOME=$LOCAL_HOME /bin/bash "$SETUP_SCRIPT" --yes \
   --ua-local "$LOCAL_UA" > "$FIXTURE/local-rerun.out"
 if find "$LOCAL_HOME" -name 'understand.backup.*' -print | grep -q .; then
