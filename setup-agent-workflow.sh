@@ -12,6 +12,7 @@ FORCE=0
 YES=0
 DRY_RUN=0
 SKIP_UA=0
+UA_LOCAL_DIR=""
 FAILURES=0
 SUCCESSES=0
 TEMP_ROOT=""
@@ -25,14 +26,16 @@ usage() {
 Usage: $PROGRAM [options]
 
 Auto-detect Codex, Claude Code, Copilot CLI, and Gemini, then install:
-  1. Understand Anything using its documented platform installer
+  1. Understand Anything using its documented or local platform method
   2. The supplemental global handoff skill bundled with this script
 
 Options:
   --yes       Do not ask for confirmation
   --dry-run   Print planned actions without downloading or writing files
   --skip-ua   Install only the handoff skill
-  --force     Back up and replace a conflicting global handoff skill
+  --ua-local PATH
+              Install UA from an unzipped local repository instead of GitHub
+  --force     Back up and replace conflicting global handoff or UA paths
   -h, --help  Show this help
 
 Environment:
@@ -87,6 +90,14 @@ while [ "$#" -gt 0 ]; do
     --skip-ua)
       SKIP_UA=1
       ;;
+    --ua-local)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        printf '%s requires a directory path.\n' "$1" >&2
+        exit 2
+      fi
+      UA_LOCAL_DIR=$2
+      shift
+      ;;
     --force)
       FORCE=1
       ;;
@@ -102,6 +113,11 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+
+if [ "$SKIP_UA" -eq 1 ] && [ -n "$UA_LOCAL_DIR" ]; then
+  printf '%s cannot be combined with --ua-local.\n' '--skip-ua' >&2
+  exit 2
+fi
 
 if [ -z "${BASH_VERSION:-}" ] || [ "${BASH_VERSINFO[0]:-0}" -lt 3 ]; then
   printf '%s requires Bash 3.2 or newer.\n' "$PROGRAM" >&2
@@ -135,6 +151,19 @@ done
 SCRIPT_DIR=$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)
 HANDOFF_SOURCE=$SCRIPT_DIR/skills/handoff
 
+if [ -n "$UA_LOCAL_DIR" ]; then
+  if [ ! -d "$UA_LOCAL_DIR" ]; then
+    printf 'Local UA directory not found: %s\n' "$UA_LOCAL_DIR" >&2
+    exit 1
+  fi
+  UA_LOCAL_DIR=$(cd -P "$UA_LOCAL_DIR" >/dev/null 2>&1 && pwd)
+  if [ ! -d "$UA_LOCAL_DIR/understand-anything-plugin/skills" ]; then
+    printf 'Local UA skills not found under %s/understand-anything-plugin/skills\n' \
+      "$UA_LOCAL_DIR" >&2
+    exit 1
+  fi
+fi
+
 if [ ! -f "$HANDOFF_SOURCE/SKILL.md" ]; then
   printf 'Bundled handoff skill not found at %s\n' "$HANDOFF_SOURCE" >&2
   exit 1
@@ -166,6 +195,8 @@ info "Detected agents:${DETECTED}"
 info "Handoff source: $HANDOFF_SOURCE"
 if [ "$SKIP_UA" -eq 1 ]; then
   info "UA installation: skipped"
+elif [ -n "$UA_LOCAL_DIR" ]; then
+  info "UA local source: $UA_LOCAL_DIR"
 else
   info "UA installer: $UA_INSTALL_URL"
 fi
@@ -349,6 +380,78 @@ install_ua_standard() {
   return 1
 }
 
+install_ua_symlink() {
+  local source=$1
+  local destination=$2
+  local label=$3
+  local current backup
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_command ln -s "$source" "$destination"
+    return 0
+  fi
+
+  if [ -L "$destination" ]; then
+    current=$(readlink "$destination" 2>/dev/null || true)
+    if [ "$current" = "$source" ]; then
+      info "  Current: $label"
+      return 0
+    fi
+  fi
+
+  if [ -e "$destination" ] || [ -L "$destination" ]; then
+    if [ "$FORCE" -ne 1 ]; then
+      record_failure "conflicting UA path at $destination (use --force to back it up)"
+      return 1
+    fi
+    backup=$(next_backup_path "$destination")
+    if ! mv "$destination" "$backup"; then
+      record_failure "cannot back up conflicting UA path at $destination"
+      return 1
+    fi
+    info "  Backup: $backup"
+  fi
+
+  if ! ln -s "$source" "$destination"; then
+    record_failure "cannot link $label at $destination"
+    return 1
+  fi
+  info "  Linked: $destination -> $source"
+}
+
+install_ua_local_standard() {
+  local label=$1
+  local plugin_root skills_root target skill source destination failed
+  plugin_root=$UA_LOCAL_DIR/understand-anything-plugin
+  skills_root=$plugin_root/skills
+  target=$HOME/.agents/skills
+  failed=0
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_command mkdir -p "$target"
+  elif ! mkdir -p "$target"; then
+    record_failure "cannot create UA skill directory at $target"
+    return 1
+  fi
+
+  for source in "$skills_root"/*; do
+    [ -d "$source" ] || continue
+    skill=${source##*/}
+    destination=$target/$skill
+    install_ua_symlink "$source" "$destination" "$skill skill" || failed=1
+  done
+  install_ua_symlink "$plugin_root" "$HOME/.understand-anything-plugin" \
+    'UA plugin root' || failed=1
+
+  if [ "$failed" -eq 0 ]; then
+    if [ "$DRY_RUN" -eq 0 ]; then
+      record_success "installed local UA for $label"
+    fi
+    return 0
+  fi
+  return 1
+}
+
 install_ua_claude() {
   local marketplace_output install_output
 
@@ -380,6 +483,36 @@ install_ua_claude() {
   return 1
 }
 
+install_ua_local_claude() {
+  local install_output
+
+  if [ ! -f "$UA_LOCAL_DIR/.claude-plugin/marketplace.json" ]; then
+    record_failure "local UA repository has no .claude-plugin/marketplace.json for Claude Code"
+    return 1
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_command claude plugin marketplace add "$UA_LOCAL_DIR"
+    print_command claude plugin install understand-anything@understand-anything
+    return 0
+  fi
+  if ! claude plugin marketplace add "$UA_LOCAL_DIR"; then
+    record_failure "could not add the local UA Claude marketplace"
+    return 1
+  fi
+  if install_output=$(claude plugin install understand-anything@understand-anything 2>&1); then
+    [ -n "$install_output" ] && printf '%s\n' "$install_output"
+    record_success "installed local UA for Claude Code"
+    return 0
+  fi
+  if printf '%s\n' "$install_output" | grep -qi 'already installed'; then
+    record_success "local UA already installed for Claude Code"
+    return 0
+  fi
+  [ -n "$install_output" ] && printf '%s\n' "$install_output" >&2
+  record_failure "local UA plugin installation failed for Claude Code"
+  return 1
+}
+
 install_ua_copilot() {
   local list_output
 
@@ -398,6 +531,22 @@ install_ua_copilot() {
     return 0
   fi
   record_failure "UA plugin installation failed for Copilot CLI"
+  return 1
+}
+
+install_ua_local_copilot() {
+  local plugin_root
+  plugin_root=$UA_LOCAL_DIR/understand-anything-plugin
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_command copilot plugin install "$plugin_root"
+    return 0
+  fi
+  if copilot plugin install "$plugin_root"; then
+    record_success "installed local UA for Copilot CLI"
+    return 0
+  fi
+  record_failure "local UA plugin installation failed for Copilot CLI"
   return 1
 }
 
@@ -436,13 +585,33 @@ if [ "$SKIP_UA" -eq 0 ]; then
   if [ "$CODEX_FOUND" -eq 1 ]; then
     STANDARD_LABEL="Codex"
     [ "$GEMINI_FOUND" -eq 1 ] && STANDARD_LABEL="Codex and Gemini"
-    install_ua_standard codex "$STANDARD_LABEL" || true
+    if [ -n "$UA_LOCAL_DIR" ]; then
+      install_ua_local_standard "$STANDARD_LABEL" || true
+    else
+      install_ua_standard codex "$STANDARD_LABEL" || true
+    fi
   elif [ "$GEMINI_FOUND" -eq 1 ]; then
-    install_ua_standard gemini "Gemini" || true
+    if [ -n "$UA_LOCAL_DIR" ]; then
+      install_ua_local_standard "Gemini" || true
+    else
+      install_ua_standard gemini "Gemini" || true
+    fi
   fi
 
-  [ "$CLAUDE_FOUND" -eq 1 ] && install_ua_claude || true
-  [ "$COPILOT_FOUND" -eq 1 ] && install_ua_copilot || true
+  if [ "$CLAUDE_FOUND" -eq 1 ]; then
+    if [ -n "$UA_LOCAL_DIR" ]; then
+      install_ua_local_claude || true
+    else
+      install_ua_claude || true
+    fi
+  fi
+  if [ "$COPILOT_FOUND" -eq 1 ]; then
+    if [ -n "$UA_LOCAL_DIR" ]; then
+      install_ua_local_copilot || true
+    else
+      install_ua_copilot || true
+    fi
+  fi
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then

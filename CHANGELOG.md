@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Cross-platform continuous integration for shell tests, ShellCheck, and
   Markdown linting.
 - A single local test entry point.
+- Offline UA installation from a downloaded and unzipped repository through
+  `--ua-local PATH`.
 
 ### Changed
 

@@ -33,10 +33,11 @@ session stop, and what should happen next?”
 
 - macOS or Linux
 - Bash 3.2 or newer
-- Git
+- Git for the standard installation; not required when installing UA from an
+  unzipped local folder
 - At least one supported agent CLI on `PATH`: `codex`, `claude`, `copilot`, or
   `gemini`
-- `curl` when installing UA
+- `curl` for the standard UA installation; not required with `--ua-local`
 
 ### Install
 
@@ -49,6 +50,20 @@ cd code_agent_setup
 
 Restart the installed agent before invoking the new skills.
 
+### Install Understand Anything from a downloaded ZIP
+
+If Git access is unavailable, download Understand Anything as a ZIP, unzip it,
+and pass the extracted repository directory to the setup script:
+
+```bash
+./setup-agent-workflow.sh --dry-run --ua-local /path/to/Understand-Anything-main
+./setup-agent-workflow.sh --yes --ua-local /path/to/Understand-Anything-main
+```
+
+The path must be the directory that contains `understand-anything-plugin`.
+Keep that directory in place after installation because Codex and Gemini load
+the UA skills through symlinks to it. This mode does not clone or download UA.
+
 The setup script:
 
 - detects supported agent CLIs;
@@ -57,7 +72,8 @@ The setup script:
 - preserves an existing, different handoff skill unless `--force` is used;
 - never launches an agent or runs UA analysis.
 
-Use `--skip-ua` to install only the handoff skill. Run
+Use `--skip-ua` to install only the handoff skill. Use `--force` if an existing
+handoff skill or UA path should be backed up and replaced. Run
 `./setup-agent-workflow.sh --help` for every option.
 
 ## Daily workflow
