@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A detailed graph-assisted feature workflow covering repository setup,
+  planning, plan review and approval, implementation, testing, and session
+  handoff, including explicit graph invocation, targeted source verification,
+  guidance for minimizing UA token usage, and the recommended graph-update and
+  handoff sequence.
 - Publish-ready README, contribution, conduct, security, and support guidance.
 - GitHub issue and pull-request templates.
 - Cross-platform continuous integration for shell tests, ShellCheck, and
