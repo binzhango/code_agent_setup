@@ -194,6 +194,48 @@ if find "$FAKE_HOME" -name 'handoff.backup.*' -print | grep -q .; then
   fail 'identical rerun unexpectedly created a backup'
 fi
 
+printf 'Test: local UA source installs without curl or Git\n'
+LOCAL_UA=$FIXTURE/'Understand Anything local'
+LOCAL_HOME=$FIXTURE/local-home
+mkdir -p "$LOCAL_UA/understand-anything-plugin/skills/understand" \
+  "$LOCAL_UA/understand-anything-plugin/skills/understand-chat" \
+  "$LOCAL_UA/.claude-plugin" "$LOCAL_HOME"
+LOCAL_UA=$(cd -P "$LOCAL_UA" && pwd)
+printf '%s\n' '---' 'name: understand' '---' > \
+  "$LOCAL_UA/understand-anything-plugin/skills/understand/SKILL.md"
+printf '%s\n' '---' 'name: understand-chat' '---' > \
+  "$LOCAL_UA/understand-anything-plugin/skills/understand-chat/SKILL.md"
+printf '%s\n' '{"name":"understand-anything","plugins":[]}' > \
+  "$LOCAL_UA/.claude-plugin/marketplace.json"
+PATH=$TEST_PATH HOME=$LOCAL_HOME /bin/bash "$SETUP_SCRIPT" --yes \
+  --ua-local "$LOCAL_UA" > "$FIXTURE/local-install.out"
+[ -L "$LOCAL_HOME/.agents/skills/understand" ] || fail 'local understand skill should be a symlink'
+[ -L "$LOCAL_HOME/.agents/skills/understand-chat" ] || fail 'local understand-chat skill should be a symlink'
+[ -L "$LOCAL_HOME/.copilot/skills/understand" ] || fail 'local Copilot understand skill should be a symlink'
+[ -L "$LOCAL_HOME/.copilot/skills/understand-chat" ] || fail 'local Copilot understand-chat skill should be a symlink'
+[ -L "$LOCAL_HOME/.understand-anything-plugin" ] || fail 'local UA plugin root should be a symlink'
+assert_contains "$FIXTURE/local-install.out" "UA local source: $LOCAL_UA"
+assert_contains "$TEST_LOG" "claude plugin marketplace add $LOCAL_UA"
+if grep -Fq "copilot plugin install $LOCAL_UA/understand-anything-plugin" "$TEST_LOG"; then
+  fail 'local UA installation should not use the Copilot plugin marketplace'
+fi
+PATH=$TEST_PATH HOME=$LOCAL_HOME /bin/bash "$SETUP_SCRIPT" --yes \
+  --ua-local "$LOCAL_UA" > "$FIXTURE/local-rerun.out"
+if find "$LOCAL_HOME" -name 'understand.backup.*' -print | grep -q .; then
+  fail 'local UA rerun unexpectedly created a backup'
+fi
+
+printf 'Test: invalid local UA source fails before installation\n'
+INVALID_LOCAL_HOME=$FIXTURE/invalid-local-home
+INVALID_LOCAL_UA=$FIXTURE/invalid-local-ua
+mkdir -p "$INVALID_LOCAL_HOME" "$INVALID_LOCAL_UA"
+if PATH=$TEST_PATH HOME=$INVALID_LOCAL_HOME /bin/bash "$SETUP_SCRIPT" --yes \
+  --ua-local "$INVALID_LOCAL_UA" > "$FIXTURE/invalid-local.out" 2>&1; then
+  fail 'invalid local UA source should fail'
+fi
+assert_contains "$FIXTURE/invalid-local.out" 'Local UA skills not found under'
+assert_not_exists "$INVALID_LOCAL_HOME/.agents"
+
 printf 'Test: conflicts are preserved unless forced\n'
 printf '\nlocal customization\n' >> "$FAKE_HOME/.copilot/skills/handoff/SKILL.md"
 if PATH=$TEST_PATH HOME=$FAKE_HOME /bin/bash "$SETUP_SCRIPT" --yes --skip-ua > "$FIXTURE/conflict.out" 2>&1; then

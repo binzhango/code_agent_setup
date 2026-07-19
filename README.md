@@ -33,10 +33,11 @@ session stop, and what should happen next?”
 
 - macOS or Linux
 - Bash 3.2 or newer
-- Git
+- Git for the standard installation; not required when installing UA from an
+  unzipped local folder
 - At least one supported agent CLI on `PATH`: `codex`, `claude`, `copilot`, or
   `gemini`
-- `curl` when installing UA
+- `curl` for the standard UA installation; not required with `--ua-local`
 
 ### Install
 
@@ -49,6 +50,21 @@ cd code_agent_setup
 
 Restart the installed agent before invoking the new skills.
 
+### Install Understand Anything from a downloaded ZIP
+
+If Git access is unavailable, download Understand Anything as a ZIP, unzip it,
+and pass the extracted repository directory to the setup script:
+
+```bash
+./setup-agent-workflow.sh --dry-run --ua-local /path/to/Understand-Anything-main
+./setup-agent-workflow.sh --yes --ua-local /path/to/Understand-Anything-main
+```
+
+The path must be the directory that contains `understand-anything-plugin`.
+Keep that directory in place after installation because Codex, Gemini, and
+Copilot CLI load the UA skills through symlinks to it. This avoids Copilot's
+plugin marketplace and does not clone or download UA.
+
 The setup script:
 
 - detects supported agent CLIs;
@@ -57,17 +73,34 @@ The setup script:
 - preserves an existing, different handoff skill unless `--force` is used;
 - never launches an agent or runs UA analysis.
 
-Use `--skip-ua` to install only the handoff skill. Run
+Use `--skip-ua` to install only the handoff skill. Use `--force` if an existing
+handoff skill or UA path should be backed up and replaced. Run
 `./setup-agent-workflow.sh --help` for every option.
 
 ## Daily workflow
 
-### First project session
+### Add a feature in the first project session
 
-1. Invoke `understand` to create the repository graph.
-2. Optionally open `understand-dashboard` for human visual exploration.
-3. Use graph-backed UA skills for technical questions.
-4. End with `handoff "next-session focus"`.
+1. Open the agent at the repository root and inspect the branch, working tree,
+   project instructions, and documented test commands.
+2. Invoke `understand` to create the repository graph. Review the generated
+   `.understandignore` before allowing analysis to continue.
+3. Explicitly invoke `understand-chat` or `understand-explain`; the graph is not
+   automatically loaded into normal agent context. Use the result to narrow the
+   feature's initial files, integration points, and tests, then verify those
+   findings against current source. Do not edit files yet.
+4. Ask the agent for a plan that maps the acceptance criteria to code,
+   verification, risks, and open decisions.
+5. Review and revise the plan against the graph and source, then explicitly
+   approve the final version.
+6. Ask the agent to implement only the approved plan and to stop before any
+   material deviation.
+7. Run focused tests, the relevant wider suite, static checks, and build checks.
+   Review the final diff against the approved plan.
+8. Use `understand-diff` for change-impact analysis. After committing, rerun
+   `understand` when the saved graph should reflect the new commit.
+9. End with `handoff "next-session focus"`. Handoff reports graph freshness but
+   never runs `understand` or updates the graph automatically.
 
 ### Later session
 
@@ -75,6 +108,10 @@ Use `--skip-ua` to install only the handoff skill. Run
 2. Review branch, commit, worktree, reference, and UA-freshness warnings.
 3. Invoke only the suggested UA skill needed for the next task.
 4. Save a new handoff before switching sessions again.
+
+See the [UA and handoff guide](UA_AND_HANDOFF_GUIDE.md) for detailed prompts,
+token-efficient graph usage, the plan-approval boundary, testing guidance, and
+a copy-and-paste workflow.
 
 Codex uses `$handoff` and `$understand`. Most slash-command agents use
 `/handoff` and `/understand`. Plain-language invocation remains a fallback.
@@ -108,7 +145,7 @@ provider-specific frontmatter that disables model invocation. Codex receives
 
 | Document | Purpose |
 | --- | --- |
-| [UA and handoff guide](UA_AND_HANDOFF_GUIDE.md) | Detailed installation, ownership, lifecycle, and edge cases |
+| [UA and handoff guide](UA_AND_HANDOFF_GUIDE.md) | Graph-assisted feature planning, approval, implementation, testing, and handoff |
 | [Contributing guide](CONTRIBUTING.md) | Development workflow, tests, and pull-request expectations |
 | [Security policy](SECURITY.md) | Private vulnerability reporting and sensitive-data guidance |
 | [Support guide](SUPPORT.md) | Where to ask for project or upstream help |
